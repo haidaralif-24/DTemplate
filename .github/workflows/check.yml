@@ -4,14 +4,22 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: false
-      - run: go test ./...
+      - run: test -z "$(gofmt -l *.go)"
+      - run: go test -count=1 ./...
       - run: go vet ./...
       - run: go run . audit . --json
       - run: go run . example | go run . check - --json
+      - run: git diff --check && git check-ignore darz

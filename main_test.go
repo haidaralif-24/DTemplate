@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -246,12 +247,60 @@ func TestInitRejectsConflictingExtraPathsBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestCLIExitStatusUsesCommand(t *testing.T) {
-	dir := t.TempDir()
-	binary := filepath.Join(dir, "darz")
+func buildTestCLI(t *testing.T) string {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "darz")
 	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build darz: %v\n%s", err, output)
 	}
+	return binary
+}
+
+type cliTestResult struct {
+	Success   *bool
+	Created   bool
+	Directory string
+	Manifest  string
+	Error     string
+	Issues    []string
+}
+
+func runTestCLI(t *testing.T, binary, dir, input string, wantExit int, args ...string) cliTestResult {
+	t.Helper()
+	cmd := exec.Command(binary, append([]string{"--json"}, args...)...)
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(input)
+	output, err := cmd.Output()
+	code := 0
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			t.Fatal(err)
+		}
+		code = exitErr.ExitCode()
+	}
+	var result cliTestResult
+	if err := json.Unmarshal(output, &result); err != nil {
+		t.Fatalf("%v: read JSON result: %v\n%s", args, err, output)
+	}
+	if code != wantExit || result.Success == nil || *result.Success != (wantExit == 0) {
+		t.Fatalf("%v: exit %d, want %d with matching success field\n%s", args, code, wantExit, output)
+	}
+	return result
+}
+
+func readTestFile(t *testing.T, name string) []byte {
+	t.Helper()
+	content, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return content
+}
+
+func TestCLIExitStatusUsesCommand(t *testing.T) {
+	binary := buildTestCLI(t)
+	dir := t.TempDir()
 	repoDir := filepath.Join(dir, "audit")
 	if err := os.Mkdir(repoDir, 0755); err != nil {
 		t.Fatal(err)
@@ -261,29 +310,159 @@ func TestCLIExitStatusUsesCommand(t *testing.T) {
 		exit    int
 	}{{"init", 0}, {"audit", 1}} {
 		t.Run(test.command, func(t *testing.T) {
-			cmd := exec.Command(binary, "--json", test.command, "audit", "--language", "go")
-			cmd.Dir = dir
-			output, err := cmd.Output()
-			code := 0
-			if err != nil {
-				var exitErr *exec.ExitError
-				if !errors.As(err, &exitErr) {
-					t.Fatal(err)
-				}
-				code = exitErr.ExitCode()
-			}
-			var result struct {
-				Success bool
-				Issues  []string
-			}
-			if err := json.Unmarshal(output, &result); err != nil {
-				t.Fatalf("read JSON result: %v\n%s", err, output)
-			}
-			if code != test.exit || result.Success != (test.exit == 0) || len(result.Issues) == 0 {
-				t.Fatalf("%s: exit %d, want %d with pending issues\n%s", test.command, code, test.exit, output)
+			result := runTestCLI(t, binary, dir, "", test.exit, test.command, "audit", "--language", "go")
+			if !slices.Contains(result.Issues, "AGENTS.md: unfinished template") {
+				t.Fatalf("%s: missing unfinished template finding in %v", test.command, result.Issues)
 			}
 		})
 	}
+}
+
+func TestCLIPacketLifecycle(t *testing.T) {
+	binary := buildTestCLI(t)
+	dir := t.TempDir()
+	packet, err := exec.Command(binary, "example").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	packetPath := filepath.Join(dir, "packet.md")
+	if err := os.WriteFile(packetPath, packet, 0600); err != nil {
+		t.Fatal(err)
+	}
+	piped := runTestCLI(t, binary, dir, string(packet), 0, "check", "-")
+	fromFile := runTestCLI(t, binary, dir, "", 0, "check", packetPath)
+	if piped.Created || fromFile.Created || piped.Directory != "hello-relay" || fromFile.Directory != piped.Directory ||
+		!strings.Contains(piped.Manifest, `serde_json = "1"`) || fromFile.Manifest != piped.Manifest {
+		t.Fatalf("unexpected previews: stdin %+v, file %+v", piped, fromFile)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "hello-relay")); !os.IsNotExist(err) {
+		t.Fatalf("check wrote to the destination or returned an unexpected error: %v", err)
+	}
+
+	var plainFiles map[string]string
+	for _, input := range []string{string(packet), "````markdown\n" + string(packet) + "````\n"} {
+		parent := t.TempDir()
+		dest := filepath.Join(parent, "hello-relay")
+		created := runTestCLI(t, binary, dir, input, 0, "new", "-", "--into", parent)
+		if !created.Created || created.Directory != dest {
+			t.Fatalf("unexpected creation result: %+v", created)
+		}
+		if audit := runTestCLI(t, binary, dir, "", 0, "audit", dest); len(audit.Issues) != 0 {
+			t.Fatalf("generated example has audit findings: %v", audit.Issues)
+		}
+		runTestCLI(t, binary, dir, input, 2, "new", "-", "--into", parent)
+		files := map[string]string{}
+		err := filepath.WalkDir(dest, func(p string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			relative, err := filepath.Rel(dest, p)
+			if err != nil {
+				return err
+			}
+			files[relative] = string(readTestFile(t, p))
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plainFiles == nil {
+			plainFiles = files
+		} else if !reflect.DeepEqual(plainFiles, files) {
+			t.Fatal("plain and fenced packets generated different files")
+		}
+	}
+
+	parent := t.TempDir()
+	bad := strings.Replace(string(packet), "<Start src/main.rs>", "<Start ../escape>", 1)
+	rejected := runTestCLI(t, binary, dir, bad, 2, "new", "-", "--into", parent)
+	if !strings.Contains(rejected.Error, "unsafe") {
+		t.Fatalf("want unsafe path error, got %+v", rejected)
+	}
+	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
+		t.Fatalf("malformed packet left files in the destination: %v, %v", entries, err)
+	}
+}
+
+func TestCLILanguageManifests(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOSUMDB", "off")
+	t.Setenv("GOWORK", "off")
+	binary := buildTestCLI(t)
+	_, docs, _ := strings.Cut(example, "<Start README.md>")
+	docs, _, _ = strings.Cut(docs, "<Start src/main.rs>")
+	for _, test := range []struct {
+		language, manifest, dependency, version string
+	}{
+		{"go", "go.mod", "example.com/lib/v2", "v2.0.0"},
+		{"python", "pyproject.toml", "pytest", ">=8,<9"},
+		{"javascript", "package.json", "lodash", "^4.17.21"},
+		{"typescript", "package.json", "typescript", "^5.8.0"},
+	} {
+		t.Run(test.language, func(t *testing.T) {
+			parent := t.TempDir()
+			packet := fmt.Sprintf("<Start PROJECT>\n"+`{"format":1,"name":"demo","language":%q,"dependencies":{%q:%q},"devDependencies":{}}`+
+				"\n<End>\n<Start README.md>%s", test.language, test.dependency, test.version, docs)
+			runTestCLI(t, binary, parent, packet, 0, "new", "-")
+			dir := filepath.Join(parent, "demo")
+			filename := filepath.Join(dir, test.manifest)
+			body := readTestFile(t, filename)
+			switch test.language {
+			case "go":
+				cmd := exec.Command("go", "mod", "edit", "-json", filename)
+				cmd.Dir = dir
+				output, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("parse go.mod: %v\n%s", err, output)
+				}
+				var module struct {
+					Require []struct{ Path, Version string }
+				}
+				if err := json.Unmarshal(output, &module); err != nil {
+					t.Fatal(err)
+				}
+				if len(module.Require) != 1 || module.Require[0].Path != test.dependency || module.Require[0].Version != test.version {
+					t.Fatalf("unexpected Go dependencies: %+v", module.Require)
+				}
+			case "python":
+				if !strings.Contains(string(body), `dependencies = ["pytest>=8,<9"]`) {
+					t.Fatalf("unexpected Python manifest: %s", body)
+				}
+			default:
+				var pkg struct{ Dependencies map[string]string }
+				if err := json.Unmarshal(body, &pkg); err != nil {
+					t.Fatal(err)
+				}
+				if pkg.Dependencies[test.dependency] != test.version {
+					t.Fatalf("unexpected package.json dependencies: %v", pkg.Dependencies)
+				}
+			}
+			if audit := runTestCLI(t, binary, parent, "", 0, "audit", dir); len(audit.Issues) != 0 {
+				t.Fatalf("generated manifest has audit findings: %v", audit.Issues)
+			}
+		})
+	}
+}
+
+func TestPromptExample(t *testing.T) {
+	binary := buildTestCLI(t)
+	promptOutput, err := exec.Command(binary, "prompt").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sample, found := strings.Cut(string(promptOutput), "\n````markdown\n")
+	sample, _, closed := strings.Cut(sample, "\n````\n")
+	if !found || !closed {
+		t.Fatal("prompt lacks a complete fenced example")
+	}
+	exampleOutput, err := exec.Command(binary, "example").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sample != strings.TrimSuffix(string(exampleOutput), "\n") {
+		t.Fatal("prompt sample differs from the example command")
+	}
+	runTestCLI(t, binary, t.TempDir(), sample, 0, "check", "-")
 }
 
 func TestRejectDuplicateJSONFieldsWithDifferentCase(t *testing.T) {
