@@ -41,6 +41,28 @@ func read(r io.Reader) (string, error) {
 	}
 	return string(b), e
 }
+
+func readCommand(cmd *exec.Cmd) (string, error) {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	packet, readErr := read(stdout)
+	// Closing the pipe unblocks a producer that reaches the limit.
+	_ = stdout.Close()
+	waitErr := cmd.Wait()
+	if readErr != nil {
+		return "", readErr
+	}
+	if waitErr != nil {
+		return "", waitErr
+	}
+	return packet, nil
+}
+
 func input(p string, agent bool) (string, error) {
 	if p != "" && p != "-" {
 		f, e := os.Open(p)
@@ -58,11 +80,7 @@ func input(p string, agent bool) (string, error) {
 		if agent || runtime.GOOS != "darwin" {
 			return "", fmt.Errorf("provide a packet path or pipe stdin")
 		}
-		b, e := exec.Command("/usr/bin/pbpaste").Output()
-		if e != nil {
-			return "", e
-		}
-		return read(strings.NewReader(string(b)))
+		return readCommand(exec.Command("/usr/bin/pbpaste"))
 	}
 	return read(os.Stdin)
 }
