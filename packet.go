@@ -215,18 +215,22 @@ func docs(c Config) ([]string, error) {
 			paths = append(paths, p)
 		}
 	}
-	return paths, nil
+	return paths, collision(paths)
 }
-func collision(files Files) error {
+func collision(paths []string) error {
+	files := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		files[p] = true
+	}
 	seen := map[string]string{}
-	for p := range files {
+	for _, p := range paths {
 		for q := p; q != "."; q = path.Dir(q) {
 			k := strings.ToLower(q)
 			if prev, ok := seen[k]; ok && prev != q {
 				return fmt.Errorf("case collision %s and %s", prev, q)
 			}
 			seen[k] = q
-			if _, ok := files[q]; ok && q != p {
+			if files[q] && q != p {
 				return fmt.Errorf("file blocks directory %s", q)
 			}
 		}

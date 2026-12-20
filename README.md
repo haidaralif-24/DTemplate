@@ -37,7 +37,7 @@ On Linux or in an agent, use `darz check packet.md --json` and `darz new packet.
 
 ### Adopt an existing repository
 
-Run `darz audit . --profile web --language typescript` to inspect a repository without config. Use `darz init . --profile web --language typescript` to add only missing documents and config. Fill the TODOs and rerun `darz audit .`. Init leaves existing content unchanged. With no language flag, package.json defaults to JavaScript. Use an explicit language for mixed repositories.
+Run `darz audit . --profile web --language typescript` to inspect a repository without config. Use `darz init . --profile web --language typescript` to add only missing documents and config. Fill the TODOs and rerun `darz audit .`. Init leaves existing content unchanged. With no config or language flag, a regular package.json file defaults to JavaScript. Specify `--language` if the repository has no recognized manifest file or has several.
 
 | Profile | Additional Markdown files |
 | --- | --- |
@@ -48,7 +48,7 @@ Run `darz audit . --profile web --language typescript` to inspect a repository w
 | ai | ARCHITECTURE, EVALUATION, DEPLOYMENT |
 | research | METHODS, SOURCES |
 
-Use the optional `"extra": ["docs/DECISIONS.md"]` field in darz.json for your own required files. Rerun init to add missing templates. Configured values take precedence and conflicting flags fail.
+Use the optional `"extra": ["docs/DECISIONS.md"]` field in darz.json for your own required files. Paths that differ only in case or use a required file as a directory are rejected before init writes templates. Rerun init to add missing templates. Configured values take precedence and conflicting flags fail.
 
 ## Verification
 

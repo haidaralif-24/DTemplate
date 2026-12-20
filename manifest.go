@@ -158,5 +158,5 @@ func plan(raw, profile string) (string, Files, error) {
 	f[manifests[m.Language]] = text
 	f["darz.json"] = pretty(c)
 	f[".gitignore"] = "target/\nnode_modules/\ndist/\n.venv/\n__pycache__/\n.env\n.env.*\n.DS_Store\n"
-	return m.Name, f, collision(f)
+	return m.Name, f, collision(keys(f))
 }

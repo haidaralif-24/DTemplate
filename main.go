@@ -125,25 +125,34 @@ func repo(cmd, dir, profile, lang string) (Result, error) {
 	}
 	if c.Language == "" && !existing {
 		for _, l := range []string{"go", "rust", "python", "javascript"} {
-			if _, err := root.Stat(manifests[l]); err == nil {
-				if c.Language != "" {
-					return nil, fmt.Errorf("multiple manifests; specify --language")
-				}
-				c.Language = l
+			st, err := root.Stat(manifests[l])
+			if os.IsNotExist(err) {
+				continue
 			}
+			if err != nil {
+				return nil, err
+			}
+			if !st.Mode().IsRegular() {
+				continue
+			}
+			if c.Language != "" {
+				return nil, fmt.Errorf("multiple manifests; specify --language")
+			}
+			c.Language = l
+		}
+		if c.Language == "" {
+			return nil, fmt.Errorf("no recognized manifest file; specify --language")
 		}
 	}
 	paths, e := docs(c)
 	if e != nil {
 		return nil, e
 	}
-	changes := []string{}
+	type template struct{ path, body string }
+	var pending []template
 	issues := []string{}
 	if cmd == "init" && !existing {
-		if e = writeNew(root, "darz.json", pretty(c)); e != nil {
-			return nil, e
-		}
-		changes = append(changes, "darz.json")
+		pending = append(pending, template{"darz.json", pretty(c)})
 	}
 	for _, p := range paths {
 		b, err := root.ReadFile(p)
@@ -155,15 +164,19 @@ func repo(cmd, dir, profile, lang string) (Result, error) {
 			if len(sections[p]) == 0 {
 				body += "\nTODO(darz) Describe " + p + ".\n"
 			}
-			if e = writeNew(root, p, body); e != nil {
-				return nil, e
-			}
-			changes = append(changes, p)
+			pending = append(pending, template{p, body})
 			b = []byte(body)
 		} else if err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
 		issues = append(issues, docIssues(p, string(b))...)
+	}
+	changes := []string{}
+	for _, file := range pending {
+		if e = writeNew(root, file.path, file.body); e != nil {
+			return nil, e
+		}
+		changes = append(changes, file.path)
 	}
 	p := manifests[c.Language]
 	if st, err := root.Stat(p); err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
