@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-No pending changes.
+- Added a curl installer for the verified v1.0.0 release and a local `--source` build option. Both use `~/.local/bin` by default and preserve existing installations.
 
 ## 1.0.0 — 2026-12-22
 

@@ -10,26 +10,42 @@ Download [DTemplate v1.0.0](https://github.com/haidaralif-24/DTemplate/releases/
 
 ## Quick start
 
-To build from source, run the commands below from this directory on macOS or Linux with Go 1.25 or newer. The first build needs access to the pinned Go modules. To prepare for offline development, run `go mod download` and `go mod verify` while connected. Once cached, use `GOPROXY=off go build -o dtemplate ./cmd/dtemplate` for an offline build. The resulting executable runs without a network connection.
+### Install with curl
+
+Run this in a shell on macOS or Linux. The [installer](install.sh) selects the v1.0.0 archive for your CPU, checks it against the release's SHA256SUMS and installs the executable in `$HOME/.local/bin`. This route requires curl, tar and either sha256sum or shasum. Go is optional.
 
 ```sh
-go build -o dtemplate ./cmd/dtemplate
-./dtemplate version
-./dtemplate doctor
+curl -fsSL https://raw.githubusercontent.com/haidaralif-24/DTemplate/main/install.sh | sh
+```
+
+To choose another directory, replace `| sh` with `| sh -s -- --bin-dir "$HOME/bin"`. The installer refuses to overwrite an existing `dtemplate`. It never edits shell startup files or requests sudo.
+
+### Build from source
+
+Alternatively, use Go 1.25 or newer. From an existing checkout, run just the last command.
+
+```sh
+git clone https://github.com/haidaralif-24/DTemplate.git
+cd DTemplate
+sh install.sh --source
+```
+
+The first build needs the pinned Go modules. To prepare for offline builds, run `go mod download` and `go mod verify` while connected. Then run `GOPROXY=off sh install.sh --source`. For a development binary in the current directory, run `go build -o dtemplate ./cmd/dtemplate`.
+
+### Check your installation
+
+Add the chosen directory to your shell's PATH if needed. For Bash or Zsh with the default directory, run `export PATH="$HOME/.local/bin:$PATH"`. For Fish, run `set -gx PATH "$HOME/.local/bin" $PATH`.
+
+```sh
+dtemplate version
+dtemplate doctor
 work=$(mktemp -d)
-./dtemplate scaffold relay --language go --profile systems --into "$work" --dry-run
-./dtemplate scaffold relay --language go --profile systems --into "$work"
-./dtemplate audit "$work/relay"
-(cd "$work/relay" && go run .)
+dtemplate scaffold relay --language go --profile systems --into "$work" --dry-run
+dtemplate scaffold relay --language go --profile systems --into "$work"
+dtemplate audit "$work/relay"
 ```
 
-Expect `Hello, relay!`. For daily use, check `command -v dtemplate` first. The following installs only if the target name is free.
-
-```sh
-mkdir -p "$HOME/.local/bin"
-cp -n ./dtemplate "$HOME/.local/bin/dtemplate"
-export PATH="$HOME/.local/bin:$PATH"
-```
+With Go installed, run `(cd "$work/relay" && go run .)` to see `Hello, relay!`.
 
 ### Interactive terminal
 
@@ -122,4 +138,4 @@ Unit tests live alongside the packages they exercise. Use `go run ./cmd/dtemplat
 
 ## Verification
 
-Run the [repository checks](AGENTS.md#checks) from the source root. CI runs on macOS and Linux. See [SPEC.md](SPEC.md) for the acceptance contract and [the portable agent skill](skills/dtemplate-seed/SKILL.md) for unattended workflows.
+Run the [repository checks](AGENTS.md#checks) from the source root. Run `sh tests/install.sh` to exercise both installation paths with local fixtures. CI runs on macOS and Linux. See [SPEC.md](SPEC.md) for the acceptance contract and [the portable agent skill](skills/dtemplate-seed/SKILL.md) for unattended workflows.
