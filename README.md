@@ -2,42 +2,82 @@
 
 ## Overview
 
-DTemplate turns a single AI response into a project directory. Its CLI, `darz`, checks the same documentation structure when you start a project and when you revisit it months later. It uses the Go standard library and runs offline.
+Start a small project from local templates, turn a reviewed Seed v1 packet into files, or check an existing repository against a shared documentation standard. The terminal interface uses Bubble Tea v2. The CLI and TUI share the same project operations. Generation works offline and never runs packet code, installs dependencies or initializes Git.
 
 ## Status
 
-Version 0.1 reads Darz Seed v1 packets for Rust, Go, Python, JavaScript and TypeScript. It creates a root manifest, `.gitignore`, `darz.json` and the supplied files. Review the packet before building. DTemplate never installs dependencies or runs generated code. A passing audit checks structure only.
+Download [DTemplate v1.0.0](https://github.com/haidaralif-24/DTemplate/releases/tag/v1.0.0) for macOS or Linux on ARM64 or AMD64. Verify the archive against SHA256SUMS before extracting it. Seed v1 now requires five documents, including PLAN.md and CHANGELOG.md. Audit checks structure only. Review code, manifests and agent instructions before trusting a project.
 
 ## Quick start
 
-Use Go 1.25 or later. From this directory on macOS or Linux, run
+To build from source, run the commands below from this directory on macOS or Linux with Go 1.25 or newer. The first build needs access to the pinned Go modules. To prepare for offline development, run `go mod download` and `go mod verify` while connected. Once cached, use `GOPROXY=off go build -o dtemplate ./cmd/dtemplate` for an offline build. The resulting executable runs without a network connection.
 
 ```sh
-go build -o darz .
-./darz example | ./darz check -
-./darz example | ./darz new - --into /tmp
-./darz audit /tmp/hello-relay
+go build -o dtemplate ./cmd/dtemplate
+./dtemplate version
+./dtemplate doctor
+work=$(mktemp -d)
+./dtemplate scaffold relay --language go --profile systems --into "$work" --dry-run
+./dtemplate scaffold relay --language go --profile systems --into "$work"
+./dtemplate audit "$work/relay"
+(cd "$work/relay" && go run .)
 ```
 
-The demo requires a free destination named `hello-relay`. For daily use, put the binary in a directory on PATH. Check `command -v darz` first if you installed the Python prototype.
+Expect `Hello, relay!`. For daily use, check `command -v dtemplate` first. The following installs only if the target name is free.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
-cp -in ./darz "$HOME/.local/bin/darz"
+cp -n ./dtemplate "$HOME/.local/bin/dtemplate"
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
+### Interactive terminal
+
+Run `dtemplate tui` in a macOS or Linux terminal. Use the arrow keys to choose a workflow, Enter to continue and Esc to go back. Press Ctrl+U to clear a field, ? for dashboard help or Ctrl+C to quit. Leave the directory blank for the current directory.
+
+- **Create project** asks for the name, parent directory, language, profile and optional trusted skills. Review the equivalent CLI command, paths and manifest. Press `y` when the write prompt appears. Bracketed paste only fills text fields.
+- **Import Seed** reads a regular packet file. Choose its profile and destination. The preview uses the validated in-memory copy.
+- **Initialize repository** previews missing files. Automatic settings use existing configuration or manifest inference. Choose explicit settings when the manifest is missing or ambiguous.
+- **Audit repository**, **Sync preview**, **Project skills**, **Generate prompt** and **Doctor** are read-only. Use arrows or Page Up and Page Down to scroll.
+
+Press `q` on a preview to cancel and return to the menu. Press `q` on the dashboard to quit. Use ordinary CLI commands for redirected input, JSON and unattended tasks.
+
+### Choose a starter
+
+Use a lowercase kebab-case name starting with a letter, up to 64 characters. Choose an existing, writable parent directory. The project directory must be new. Omit `--profile` for base.
+
+| Language | Manifest and entry point | Local smoke test |
+| --- | --- | --- |
+| rust | Cargo.toml, src/main.rs | Rust 1.85+ with `cargo run --offline --quiet` |
+| go | go.mod, main.go | Go 1.24+ with `go run .` |
+| python | pyproject.toml, main.py | Python 3.11+ with `python3 main.py` |
+| javascript | package.json, main.js | Node 24+ with `pnpm exec node main.js` |
+| typescript | package.json, main.ts | Node 24+ with `pnpm exec node main.ts` |
+
+Each starter includes README.md, SPEC.md, AGENTS.md, PLAN.md, CHANGELOG.md, dtemplate.json, .gitignore and any profile documents. Go starters use example.com as a placeholder module host. Native TypeScript execution strips types without type checking. Profiles add documentation for the domain and leave framework choices open.
+
 ### Start from chat
 
-1. Run `darz prompt --profile systems | pbcopy`. Paste into your assistant and append a brief.
-2. Copy the complete response. Run `darz check --profile systems` in an interactive Mac terminal. Review the files and manifest.
-3. Run `darz new --profile systems` with the same clipboard. The project name comes from PROJECT.
+Try the bundled Rust packet first.
 
-On Linux or in an agent, use `darz check packet.md --json` and `darz new packet.md --json --into .`. Use `-` for piped input. The example is [here](examples/hello.md). Print `darz schema --json` for supported languages, required headings and profiles.
+```sh
+work=$(mktemp -d)
+dtemplate example | dtemplate check - --json --non-interactive
+dtemplate example | dtemplate new - --into "$work" --non-interactive
+dtemplate audit "$work/hello-relay"
+```
+
+To generate your own packet on macOS, follow these steps.
+
+1. Run `dtemplate prompt --profile systems | pbcopy`. Paste into your assistant and append a brief.
+2. Copy the complete response. Run `dtemplate check --profile systems` in an interactive Mac terminal. Review the files and manifest.
+3. Run `dtemplate new --profile systems` with the same clipboard. The project name comes from PROJECT.
+
+On Linux or in an agent, use `dtemplate check packet.md --json` and `dtemplate new packet.md --json --into .`. Use `-` for piped input. The example is [here](assets/examples/hello.md). Print `dtemplate schema --json` for supported languages, required headings and profiles.
 
 ### Adopt an existing repository
 
-Run `darz audit . --profile web --language typescript` to inspect a repository without config. Use `darz init . --profile web --language typescript` to add only missing documents and config. Fill the TODOs and rerun `darz audit .`. Init leaves existing content unchanged. With no config or language flag, a regular package.json file defaults to JavaScript. Specify `--language` if the repository has no recognized manifest file or has several.
+Run `dtemplate audit . --profile web --language typescript` to inspect a repository without config. Use `dtemplate init . --profile web --language typescript` to add only missing documents and config. Fill the TODOs and rerun `dtemplate audit .`. Init leaves existing content unchanged. With no config or language flag, a regular package.json file defaults to JavaScript. Specify `--language` if the repository has no recognized manifest file or has several.
 
 | Profile | Additional Markdown files |
 | --- | --- |
@@ -48,8 +88,38 @@ Run `darz audit . --profile web --language typescript` to inspect a repository w
 | ai | ARCHITECTURE, EVALUATION, DEPLOYMENT |
 | research | METHODS, SOURCES |
 
-Use the optional `"extra": ["docs/DECISIONS.md"]` field in darz.json for your own required files. Paths that differ only in case or use a required file as a directory are rejected before init writes templates. Rerun init to add missing templates. Configured values take precedence and conflicting flags fail.
+Use the optional `"extra": ["docs/DECISIONS.md"]` field in dtemplate.json for your own required files. Paths that differ only in case or use a required file as a directory are rejected before init writes templates. Rerun init to add missing templates. Configured values take precedence and conflicting flags fail.
+
+### Inspect skills and drift
+
+Use `dtemplate skills list .` to inspect local copies. Opt in to copying all three supported skills with `dtemplate scaffold relay --language rust --with-skills` or choose the copy option in the creation wizard. It reads ponytail, ponytail-review and verification-before-completion from `~/.codex/skills/<name>/SKILL.md`. Each directory must contain just that regular file with a matching frontmatter name and a body. Review sources before enabling them. Omit the flag if any are unavailable. Installation or catalog approval remains separate.
+
+Copies live in `.agents/skills/<name>/SKILL.md`. The config stores SHA-256 digests. Inventory reports present, missing, invalid or modified. Audit reports drift only for configured copies. Run `dtemplate sync . --dry-run` to preview structural findings, missing configuration and drift. No command updates existing copies or rewrites prose.
+
+### Automation and troubleshooting
+
+Use `dtemplate --help` for command discovery. All non-TUI commands accept `--json --non-interactive`. Pass explicit files or pipe to `-`. JSON includes `success`, with `issues` for findings or `error` on failure. Exit 0 means success, including init and previews with findings. Exit 1 means audit findings. Exit 2 means invalid input or an I/O failure.
+
+- Run `dtemplate doctor` to check PATH for optional tools. Check versions separately.
+- Run `dtemplate completion zsh` to print command completions. Use `bash` or `fish` for those shells. Review the output before sourcing it. Zsh needs compinit.
+- Use real directories and regular files, including for the packet input. On macOS use `mktemp -d` instead of the linked /tmp directory.
+- If creation fails midway, inspect the partial project. Retry in a fresh destination. For interrupted init, inspect new files and rerun init to add missing ones. Edit incomplete files manually.
+
+### Source layout
+
+| Path | Responsibility |
+| --- | --- |
+| `cmd/dtemplate/` | Executable entry point |
+| `internal/cli/` and `internal/tui/` | Command dispatch, output and interactive screens |
+| `internal/project/` and `internal/seed/` | Project rules, rendering, packet validation and prompt generation |
+| `internal/repository/` | Adoption, inspection, file creation and path checks |
+| `internal/skills/`, `internal/diagnostics/`, `internal/textfile/` | Skill handling, tool discovery and bounded reads |
+| `assets/` | Embedded prompts, examples and reusable starter templates |
+| `tests/` | Cross-package and compiled CLI tests |
+| `skills/` | Distributable agent instructions |
+
+Unit tests live alongside the packages they exercise. Use `go run ./cmd/dtemplate tui` during development. Rebuild after changing embedded files.
 
 ## Verification
 
-Run `go test ./...`, `go vet ./...` and `go run . audit . --json`. See [SPEC.md](SPEC.md) for the validation contract and [AGENTS.md](AGENTS.md) for development instructions. A portable [agent skill](skills/darz-seed/SKILL.md) is included.
+Run the [repository checks](AGENTS.md#checks) from the source root. CI runs on macOS and Linux. See [SPEC.md](SPEC.md) for the acceptance contract and [the portable agent skill](skills/dtemplate-seed/SKILL.md) for unattended workflows.

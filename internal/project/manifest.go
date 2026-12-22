@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"encoding/json"
@@ -17,7 +17,7 @@ type Project struct {
 	Dev      map[string]any `json:"devDependencies"`
 }
 
-func pretty(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) + "\n" }
+func Pretty(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) + "\n" }
 
 func goMajorMatches(module, version string) bool {
 	major, _, _ := strings.Cut(version, ".")
@@ -25,28 +25,36 @@ func goMajorMatches(module, version string) bool {
 	if strings.HasPrefix(module, "gopkg.in/") {
 		last = strings.TrimSuffix(last, "-unstable")
 		dot := strings.LastIndexByte(last, '.')
-		if dot < 0 || !match(`v(0|[1-9][0-9]*)`, last[dot+1:]) {
+		if dot < 0 || !Match(`v(0|[1-9][0-9]*)`, last[dot+1:]) {
 			return false
 		}
 		suffix := last[dot+1:]
 		// Go accepts old v0.0.0 pseudo-versions for .v1 paths.
 		return suffix == major || suffix == "v1" && strings.HasPrefix(version, "v0.0.0-")
 	}
-	if match(`v[0-9.]+`, last) {
-		return match(`v([2-9]|[1-9][0-9]+)`, last) && last == major
+	if Match(`v[0-9.]+`, last) {
+		return Match(`v([2-9]|[1-9][0-9]+)`, last) && last == major
 	}
 	return major == "v0" || major == "v1"
 }
 
-func manifest(m Project) (string, error) {
+func Manifest(m Project) (string, error) {
+	return projectManifest(m, m.Name)
+}
+
+func ValidName(n string) bool {
+	return len(n) <= 64 && Match("[a-z][a-z0-9]*(-[a-z0-9]+)*", n)
+}
+
+func projectManifest(m Project, goModule string) (string, error) {
 	n, l := m.Name, m.Language
-	if m.Format != 1 || len(n) > 64 || !match("[a-z][a-z0-9]*(-[a-z0-9]+)*", n) || manifests[l] == "" || m.Deps == nil || m.Dev == nil {
-		return "", fmt.Errorf("invalid PROJECT header; use darz example")
+	if m.Format != 1 || !ValidName(n) || Manifests[l] == "" || m.Deps == nil || m.Dev == nil {
+		return "", fmt.Errorf("invalid PROJECT header; use dtemplate example")
 	}
 	seen := map[string]bool{}
 	var groups [2][]string
 	for i, g := range []map[string]any{m.Deps, m.Dev} {
-		for _, k := range keys(g) {
+		for _, k := range Keys(g) {
 			value := g[k]
 			v, _ := value.(string)
 			key := strings.ToLower(k)
@@ -62,7 +70,7 @@ func manifest(m Project) (string, error) {
 			var row string
 			switch l {
 			case "rust":
-				if !match("[a-zA-Z0-9_][a-zA-Z0-9_-]*", k) {
+				if !Match("[a-zA-Z0-9_][a-zA-Z0-9_-]*", k) {
 					return "", bad
 				}
 				if obj, ok := value.(map[string]any); ok {
@@ -73,7 +81,7 @@ func manifest(m Project) (string, error) {
 					}
 					for _, x := range fs {
 						s, _ := x.(string)
-						if !match("[a-zA-Z0-9_+.-]+", s) {
+						if !Match("[a-zA-Z0-9_+.-]+", s) {
 							return "", bad
 						}
 					}
@@ -82,16 +90,16 @@ func manifest(m Project) (string, error) {
 				} else {
 					row = fmt.Sprintf("%s = %q", k, v)
 				}
-				if !match(ver, v) {
+				if !Match(ver, v) {
 					return "", bad
 				}
 			case "python":
-				if !match("[a-zA-Z0-9]([a-zA-Z0-9_.-]*[a-zA-Z0-9])?", k) || !match(`[<>=!~]{1,3}[0-9][a-zA-Z0-9.*+_-]*(, *[<>=!~]{1,3}[0-9][a-zA-Z0-9.*+_-]*)*`, v) {
+				if !Match("[a-zA-Z0-9]([a-zA-Z0-9_.-]*[a-zA-Z0-9])?", k) || !Match(`[<>=!~]{1,3}[0-9][a-zA-Z0-9.*+_-]*(, *[<>=!~]{1,3}[0-9][a-zA-Z0-9.*+_-]*)*`, v) {
 					return "", bad
 				}
 				row = fmt.Sprintf("%q", k+v)
 			case "go":
-				if !match(`[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]+`, k) || strings.Contains(k, "..") || strings.Contains(k, "//") || !match(`v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?`, v) {
+				if !Match(`[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]+`, k) || strings.Contains(k, "..") || strings.Contains(k, "//") || !Match(`v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?`, v) {
 					return "", bad
 				}
 				if !goMajorMatches(k, v) {
@@ -99,7 +107,7 @@ func manifest(m Project) (string, error) {
 				}
 				row = k + " " + v
 			default:
-				if !match(`(@[a-z0-9][a-z0-9_.-]*/)?[a-z0-9][a-z0-9_.-]*`, k) || !match(ver, v) {
+				if !Match(`(@[a-z0-9][a-z0-9_.-]*/)?[a-z0-9][a-z0-9_.-]*`, k) || !Match(ver, v) {
 					return "", bad
 				}
 			}
@@ -113,7 +121,7 @@ func manifest(m Project) (string, error) {
 	case "python":
 		return fmt.Sprintf("[project]\nname = %q\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\ndependencies = [%s]\n\n[project.optional-dependencies]\ndev = [%s]\n", n, strings.Join(a, ", "), strings.Join(b, ", ")), nil
 	case "go":
-		s := "module " + n + "\n\ngo 1.24.0\n"
+		s := "module " + goModule + "\n\ngo 1.24.0\n"
 		all := append(a, b...)
 		slices.Sort(all)
 		if len(all) > 0 {
@@ -121,42 +129,31 @@ func manifest(m Project) (string, error) {
 		}
 		return s, nil
 	}
-	return pretty(map[string]any{"name": n, "version": "0.1.0", "private": true, "type": "module", "dependencies": m.Deps, "devDependencies": m.Dev}), nil
+	return Pretty(map[string]any{"name": n, "version": "0.1.0", "private": true, "type": "module", "dependencies": m.Deps, "devDependencies": m.Dev}), nil
 }
-func plan(raw, profile string) (string, Files, error) {
-	f, e := parse(raw)
-	if e != nil {
-		return "", nil, e
-	}
-	var m Project
-	if e = strict(f["PROJECT"], &m); e != nil {
-		return "", nil, e
-	}
-	delete(f, "PROJECT")
-	text, e := manifest(m)
-	if e != nil {
-		return "", nil, e
-	}
-	c := Config{1, profile, m.Language, nil}
-	paths, e := docs(c)
+
+func Render(m Project, profile string, f Files, hashes map[string]string, text string) (string, Files, error) {
+	c := Config{Format: 1, Profile: profile, Language: m.Language, Skills: hashes}
+	paths, e := Docs(c)
 	if e != nil {
 		return "", nil, e
 	}
 	var issues []string
 	for _, p := range paths {
-		issues = append(issues, docIssues(p, f[p])...)
+		issues = append(issues, DocIssues(p, f[p])...)
 	}
 	if len(issues) > 0 {
 		return "", nil, fmt.Errorf("%s", strings.Join(issues, "\n"))
 	}
-	for p := range f {
-		switch strings.ToLower(p) {
-		case "cargo.toml", "go.mod", "go.sum", "package.json", "pyproject.toml", "darz.json", "cargo.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "uv.lock":
+	for _, p := range Keys(f) {
+		first, _, _ := strings.Cut(p, "/")
+		switch strings.ToLower(first) {
+		case "cargo.toml", "go.mod", "go.sum", "package.json", "pyproject.toml", "dtemplate.json", "cargo.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "uv.lock":
 			return "", nil, fmt.Errorf("reserved root file %s", p)
 		}
 	}
-	f[manifests[m.Language]] = text
-	f["darz.json"] = pretty(c)
+	f[Manifests[m.Language]] = text
+	f["dtemplate.json"] = Pretty(c)
 	f[".gitignore"] = "target/\nnode_modules/\ndist/\n.venv/\n__pycache__/\n.env\n.env.*\n.DS_Store\n"
-	return m.Name, f, collision(keys(f))
+	return m.Name, f, collision(Keys(f))
 }

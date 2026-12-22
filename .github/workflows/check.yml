@@ -17,9 +17,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: test -z "$(gofmt -l *.go)"
+      - run: go mod download && go mod verify
+      - run: test -z "$(gofmt -l cmd internal assets tests)"
       - run: go test -count=1 ./...
+      - run: go test -race ./...
+      - run: go test -cover ./...
       - run: go vet ./...
-      - run: go run . audit . --json
-      - run: go run . example | go run . check - --json
-      - run: git diff --check && git check-ignore darz
+      - run: go build -o dtemplate ./cmd/dtemplate
+      - run: ./dtemplate audit . --json
+      - run: ./dtemplate example | ./dtemplate check - --json --non-interactive
+      - run: git diff --check && git check-ignore -q dtemplate
