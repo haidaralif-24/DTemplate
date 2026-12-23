@@ -9,9 +9,34 @@ import (
 	"strings"
 )
 
+// Keep the original parent spelling so preflight can catch ambiguous link/.. paths.
+func (m *model) parent() string {
+	dir := m.fields["Parent directory"]
+	if dir == "" {
+		return "."
+	}
+	if m.selected == scaffold {
+		parent, last := filepath.Split(strings.TrimRight(dir, "/"))
+		if last == m.fields["Name"] {
+			if parent == "" {
+				return "."
+			}
+			return parent
+		}
+	}
+	return dir
+}
+
+func (m *model) checkFolder() error {
+	if m.selected == packet {
+		return repository.CheckParent(m.parent())
+	}
+	return repository.Preflight(m.parent(), m.fields["Name"])
+}
+
 func (m *model) prepareProject() error {
 	f := m.fields
-	parent, profile := f["Parent directory"], f["Profile"]
+	parent, profile := m.parent(), f["Profile"]
 	var files project.Files
 	var name string
 	var err error
@@ -24,7 +49,7 @@ func (m *model) prepareProject() error {
 		name, files, err = seed.Plan(raw, profile)
 		command = "new " + quote(f["Packet file"])
 	} else {
-		copySkills := m.choices["Skills"] == 1
+		copySkills := f["Skills"] == copySkillsLabel
 		name, files, err = project.Scaffold(f["Name"], f["Language"], profile, copySkills)
 		command = "scaffold " + name + " --language " + f["Language"]
 		if copySkills {

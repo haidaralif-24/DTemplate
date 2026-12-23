@@ -16,7 +16,7 @@ import (
 	"slices"
 )
 
-const version = "1.0.0"
+const version = "1.0.1"
 const help = `DTemplate ` + version + ` • dtemplate
   dtemplate tui                           Open interactive workflows
   dtemplate scaffold NAME --language LANG [--into DIR] [--dry-run] [--with-skills]

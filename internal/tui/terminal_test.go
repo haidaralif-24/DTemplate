@@ -73,3 +73,17 @@ func TestBubbleTeaConfirmation(t *testing.T) {
 		t.Fatal(m.report)
 	}
 }
+
+func TestAllChoicesVisible(t *testing.T) {
+	m := newModel()
+	if !strings.Contains(strings.Split(m.view(), "Start from local templates")[0], "Help") {
+		t.Fatal("last dashboard action hidden")
+	}
+	press(m, "enter")
+	for _, s := range []string{"dnotes", t.TempDir(), "go", "base"} {
+		selectValue(t, m, s)
+	}
+	if !strings.Contains(m.view(), "Copy trusted local skills") {
+		t.Fatal("skill opt-in hidden")
+	}
+}

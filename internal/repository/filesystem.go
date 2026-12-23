@@ -96,11 +96,27 @@ func openDirectory(dir string) (*os.Root, error) {
 	return os.OpenRoot(clean)
 }
 
+func openParent(parent string) (*os.Root, error) {
+	root, err := openDirectory(parent)
+	if os.IsNotExist(err) {
+		return nil, fmt.Errorf("No parent folder %q. Choose an existing folder or use . for the current directory.", parent)
+	}
+	return root, err
+}
+
+func CheckParent(parent string) error {
+	root, err := openParent(parent)
+	if err != nil {
+		return err
+	}
+	return root.Close()
+}
+
 func Preflight(parent, base string) error {
 	if parent == "" {
 		parent = "."
 	}
-	root, err := openDirectory(parent)
+	root, err := openParent(parent)
 	if err != nil {
 		return err
 	}

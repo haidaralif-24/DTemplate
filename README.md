@@ -2,7 +2,7 @@
 
 ## Overview
 
-Start a small project from local templates, turn a reviewed Seed v1 packet into files, or check an existing repository against a shared documentation standard. The terminal interface uses Bubble Tea v2. The CLI and TUI share the same project operations. Generation works offline and never runs packet code, installs dependencies or initializes Git.
+Start a small project from local templates, turn a reviewed Seed v1 packet into files, or check an existing repository against a shared documentation standard. The terminal interface uses Huh v2 fields and Bubble Tea v2. The CLI and TUI share the same project operations. Generation works offline and never runs packet code, installs dependencies or initializes Git.
 
 ## Status
 
@@ -49,9 +49,9 @@ With Go installed, run `(cd "$work/relay" && go run .)` to see `Hello, relay!`.
 
 ### Interactive terminal
 
-Run `dtemplate tui` in a macOS or Linux terminal. Use the arrow keys to choose a workflow, Enter to continue and Esc to go back. Press Ctrl+U to clear a field, ? for dashboard help or Ctrl+C to quit. Leave the directory blank for the current directory.
+Run `dtemplate tui` in a macOS or Linux terminal. Use the arrow keys or j/k to choose a workflow, Enter to continue and Esc to go back. Press Ctrl+U to clear a field, ? for dashboard help or Ctrl+C to quit. Leave the directory blank for the current directory.
 
-- **Create project** asks for the name, parent directory, language, profile and optional trusted skills. Review the equivalent CLI command, paths and manifest. Press `y` when the write prompt appears. Bracketed paste only fills text fields.
+- **Create project** asks for the name, project location, language, profile and optional trusted skills. For a project named `dnotes`, leave the location blank or enter `dnotes` to create `./dnotes`. You can also enter an existing parent such as `/work` or the full path `/work/dnotes`. The parent must exist. Check the displayed destination before continuing. Review the equivalent CLI command, paths and manifest. Press `y` when the write prompt appears. Bracketed paste only fills text fields.
 - **Import Seed** reads a regular packet file. Choose its profile and destination. The preview uses the validated in-memory copy.
 - **Initialize repository** previews missing files. Automatic settings use existing configuration or manifest inference. Choose explicit settings when the manifest is missing or ambiguous.
 - **Audit repository**, **Sync preview**, **Project skills**, **Generate prompt** and **Doctor** are read-only. Use arrows or Page Up and Page Down to scroll.

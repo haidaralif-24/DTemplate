@@ -2,7 +2,14 @@
 
 ## Unreleased
 
-- Added a curl installer for the verified v1.0.0 release and a local `--source` build option. Both use `~/.local/bin` by default and preserve existing installations.
+No pending changes.
+
+## 1.0.1 — 2026-12-23
+
+- The project wizard now accepts an existing parent or a full path ending in the project name. Missing folders and collisions are reported at Project location, before skill selection.
+- Huh v2 text and selection controls add cursor editing, clearer selection feedback and a live destination preview.
+
+- Added a curl installer for verified releases and a local `--source` build option. Both use `~/.local/bin` by default and preserve existing installations.
 
 ## 1.0.0 — 2026-12-22
 

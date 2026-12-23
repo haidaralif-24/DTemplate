@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 
 	"dtemplate/internal/diagnostics"
 	"dtemplate/internal/project"
@@ -28,6 +30,8 @@ var menu = []action{
 	{"Help", "Navigation and safety", nil},
 }
 
+const copySkillsLabel = "Copy trusted local skills"
+
 const (
 	scaffold = iota
 	packet
@@ -46,12 +50,16 @@ type model struct {
 	width, height          int
 	selected, step, offset int
 	fields                 map[string]string
-	choices                map[string]int
+	control                huh.Field
 	report, problem        string
 	confirm                func() (string, error)
 }
 
-func newModel() *model { return &model{width: 80, height: 24, step: -1} }
+func newModel() *model {
+	m := &model{width: 80, height: 24, step: -1}
+	m.mount()
+	return m
+}
 
 func (m *model) field() string {
 	if m.step < 0 || m.step >= len(menu[m.selected].steps) {
@@ -73,7 +81,7 @@ func (m *model) options() []string {
 			}
 		}
 	case "Skills":
-		return []string{"Skip", "Copy trusted local skills"}
+		return []string{"Skip", copySkillsLabel}
 	default:
 		return nil
 	}
@@ -83,7 +91,15 @@ func (m *model) options() []string {
 	return out
 }
 
-func (m *model) handle(key, text string) bool {
+func (m *model) keypress(msg tea.KeyPressMsg) bool {
+	key := msg.String()
+	oldStep, oldReport := m.step, m.report != ""
+	defer func() {
+		if m.step != oldStep || oldReport != (m.report != "") {
+			m.mount()
+		}
+	}()
+
 	if key == "ctrl+c" {
 		return true
 	}
@@ -95,20 +111,18 @@ func (m *model) handle(key, text string) bool {
 		switch key {
 		case "q", "esc":
 			return true
-		case "up":
-			m.selected = (m.selected + len(menu) - 1) % len(menu)
-		case "down", "tab":
-			m.selected = (m.selected + 1) % len(menu)
 		case "?":
 			m.selected = help
 			fallthrough
 		case "enter":
 			m.step = 0
 			m.fields = map[string]string{}
-			m.choices = map[string]int{}
+
 			if len(menu[m.selected].steps) == 0 {
 				m.review()
 			}
+		default:
+			m.edit(msg)
 		}
 		return false
 	}
@@ -150,44 +164,22 @@ func (m *model) handle(key, text string) bool {
 		return false
 	}
 	field := m.field()
-	options := m.options()
-	if len(options) > 0 {
-		i := m.choices[field]
-		switch key {
-		case "up":
-			i = (i + len(options) - 1) % len(options)
-		case "down", "tab", " ":
-			i = (i + 1) % len(options)
-		}
-		m.choices[field] = i
-		m.fields[field] = options[i]
-		if options[i] == "Automatic" {
-			m.fields[field] = ""
-		}
-	} else {
-		value := m.fields[field]
-		if key == "backspace" && value != "" {
-			_, n := utf8.DecodeLastRuneInString(value)
-			value = value[:len(value)-n]
-		} else if key == "ctrl+u" {
-			value = ""
-		} else if text != "" {
-			for _, r := range text {
-				if unicode.IsPrint(r) && len(value) < 4096 {
-					value += string(r)
-				}
-			}
-		}
-		m.fields[field] = value
-	}
 	if key != "enter" {
+		m.edit(msg)
 		return false
 	}
-	if len(options) == 0 && strings.TrimSpace(m.fields[field]) == "" {
+	m.storeValue()
+	if len(m.options()) == 0 && strings.TrimSpace(m.fields[field]) == "" {
 		if field == "Directory" || field == "Parent directory" {
 			m.fields[field] = "."
 		} else {
 			m.problem = "Enter a value to continue."
+			return false
+		}
+	}
+	if field == "Parent directory" {
+		if err := m.checkFolder(); err != nil {
+			m.problem = err.Error()
 			return false
 		}
 	}
@@ -210,6 +202,13 @@ func (m *model) review() {
 	switch m.selected {
 	case scaffold, packet:
 		err = m.prepareProject()
+		if err != nil {
+			if problem := m.checkFolder(); problem != nil {
+				m.step = slices.Index(menu[m.selected].steps, "Parent directory")
+				m.problem = problem.Error()
+				return
+			}
+		}
 	case initRepo:
 		var r map[string]any
 		r, err = repository.PreviewInit(d, p, l)

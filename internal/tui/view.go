@@ -2,9 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"dtemplate/internal/diagnostics"
@@ -22,7 +24,7 @@ func clean(s string) string {
 }
 
 func wrap(s string, width int) []string {
-	return strings.Split(ansi.Hardwrap(clean(s), width, true), "\n")
+	return strings.Split(ansi.Wrap(clean(s), width, ""), "\n")
 }
 
 func (m *model) view() string {
@@ -35,14 +37,10 @@ func (m *model) view() string {
 	var lines []string
 	focus := 0
 	if m.step < 0 {
-		for i, item := range menu {
-			label := item.label
-			if width >= 68 {
-				label = fmt.Sprintf("%-24s %s", label, item.description)
-			}
-			lines = append(lines, choice(i == m.selected, label))
+		lines = strings.Split(m.control.View(), "\n")
+		if m.height >= 17 {
+			lines = append(lines, "", subtle.Render(ansi.Truncate(menu[m.selected].description, width, "…")))
 		}
-		focus = m.selected
 	} else {
 		title += "  /  " + menu[m.selected].label
 		if m.report != "" {
@@ -53,45 +51,26 @@ func (m *model) view() string {
 			}
 		} else {
 			field := m.field()
-			lines = []string{fmt.Sprintf("Step %d of %d    %s", m.step+1, len(menu[m.selected].steps), field), ""}
+			label := field
+			if field == "Parent directory" && m.selected == scaffold {
+				label = "Project location"
+			}
+			lines = []string{accent.Render(fmt.Sprintf("%02d / %02d", m.step+1, len(menu[m.selected].steps))) + "   " + label, ""}
+			lines = append(lines, strings.Split(m.control.View(), "\n")...)
 			hint = "Enter  Continue    Esc  Back"
-			opts := m.options()
-			if opts == nil {
-				value := m.fields[field]
-				lines = append(lines, wrap("> "+value+"▏", width)...)
-				focus = len(lines) - 1
-				if strings.Contains(strings.ToLower(field), "directory") {
-					lines = append(lines, "", "Default is the current directory (.)")
-				}
-			} else {
-				index := m.choices[field]
-				for i, label := range opts {
-					lines = append(lines, choice(i == index, label))
-				}
-				focus = 2 + index
-				switch field {
-				case "Language":
-					tools := diagnostics.Doctor()["tools"].(map[string]bool)
-					required := map[string][]string{"go": {"go"}, "rust": {"cargo"}, "python": {"python3"}, "typescript": {"node", "pnpm"}, "javascript": {"node", "pnpm"}}
-					for _, tool := range required[opts[index]] {
-						if !tools[tool] {
-							lines = append(lines, "Missing tool: "+tool)
-						}
-					}
-				case "Profile":
-					if notes := project.Profiles[opts[index]]; len(notes) > 0 {
-						lines = append(lines, "")
-						lines = append(lines, wrap(strings.Join(notes, "  "), width)...)
-					}
-				case "Skills":
-					lines = append(lines, "")
-					lines = append(lines, wrap("Copy ponytail, ponytail-review and verification-before-completion from ~/.codex/skills. No downloads.", width)...)
-				}
+			if m.options() != nil {
+				hint = "↑ ↓  Choose    Enter  Continue    Esc  Back"
 			}
 			if m.problem != "" {
-				lines = append(lines, "")
-				lines = append(lines, wrap("! "+m.problem, width)...)
+				for _, line := range wrap("! "+m.problem, width) {
+					lines = append(lines, warning.Render(line))
+				}
 				focus = len(lines) - 1
+			} else if m.height >= 15 {
+				lines = append(lines, "")
+				for _, line := range wrap(m.detail(), width) {
+					lines = append(lines, subtle.Render(line))
+				}
 			}
 		}
 	}
@@ -120,6 +99,10 @@ func (m *model) view() string {
 	m.offset = min(m.offset, max(0, len(lines)-height))
 	end := min(len(lines), m.offset+height)
 	rule := strings.Repeat("─", width)
+	if m.report == "" {
+		title = accent.Render(title)
+		rule = subtle.Render(rule)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  %s\n  %s\n", title, rule)
 	for _, s := range lines[m.offset:end] {
@@ -132,9 +115,50 @@ func (m *model) view() string {
 	return b.String()
 }
 
-func choice(active bool, label string) string {
-	if active {
-		return "› " + label
+var (
+	accent  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
+	subtle  = lipgloss.NewStyle().Faint(true)
+	warning = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("1"))
+)
+
+func (m *model) detail() string {
+	switch m.field() {
+	case "Name":
+		return "Use lowercase letters, numbers and hyphens. Start with a letter."
+	case "Parent directory":
+		if m.selected == scaffold {
+			return "Create  " + filepath.Join(m.parent(), m.fields["Name"]) + "\nChoose an existing parent or enter the full project path."
+		}
+		return "Choose an existing parent. The packet supplies the project name."
+	case "Directory":
+		return "Leave blank to use the current folder."
+	case "Packet file":
+		return "Select a local Seed v1 file. No code will run."
+	case "Language":
+		lang := m.control.GetValue().(string)
+		if lang == "" {
+			return "Use project configuration or detect the root manifest."
+		}
+		tools := diagnostics.Doctor()["tools"].(map[string]bool)
+		required := map[string][]string{"go": {"go"}, "rust": {"cargo"}, "python": {"python3"}, "typescript": {"node", "pnpm"}, "javascript": {"node", "pnpm"}}
+		note := project.Manifests[lang]
+		for _, tool := range required[lang] {
+			if !tools[tool] {
+				note += "    Missing tool: " + tool
+			}
+		}
+		return note
+	case "Profile":
+		profile := m.control.GetValue().(string)
+		if profile == "" {
+			return "Use project configuration or the base profile."
+		}
+		if notes := project.Profiles[profile]; len(notes) > 0 {
+			return "Additional files  " + strings.Join(notes, "  ")
+		}
+		return "The five standard project documents."
+	case "Skills":
+		return "Optional copies from ~/.codex/skills\nponytail · ponytail-review · verification-before-completion\nNo downloads. Choose Skip to continue without local skills."
 	}
-	return "  " + label
+	return ""
 }

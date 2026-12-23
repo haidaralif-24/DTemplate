@@ -7,10 +7,27 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"dtemplate/assets"
 	"dtemplate/internal/project"
 	"dtemplate/internal/repository"
 )
+
+func (m *model) handle(key, text string) bool {
+	if text != "" {
+		m.paste(text)
+		return false
+	}
+	code := map[string]rune{"enter": tea.KeyEnter, "esc": tea.KeyEsc, "up": tea.KeyUp, "down": tea.KeyDown, "pgdown": tea.KeyPgDown}
+	if key == "ctrl+u" {
+		return m.keypress(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	}
+	if c, ok := code[key]; ok {
+		return m.keypress(tea.KeyPressMsg{Code: c})
+	}
+	return m.keypress(tea.KeyPressMsg{Code: rune(key[0]), Text: key})
+}
 
 func press(m *model, keys ...string) {
 	for _, k := range keys {
@@ -184,5 +201,55 @@ func TestInputGuardrails(t *testing.T) {
 	press(m, "y")
 	if m.confirm == nil {
 		t.Error("invisible confirmation accepted")
+	}
+}
+
+func TestProjectFolder(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	m := start(scaffold)
+	selectValue(t, m, "dnotes")
+	selectValue(t, m, "missing/parent")
+	if m.field() != "Parent directory" || !strings.Contains(m.problem, "parent") || strings.Contains(m.problem, "lstat") {
+		t.Fatalf("late or unclear parent error: %s %q", m.field(), m.problem)
+	}
+	press(m, "ctrl+u")
+	selectValue(t, m, "dnotes")
+	if m.field() != "Language" {
+		t.Fatal(m.field(), m.problem)
+	}
+	for _, v := range []string{"go", "base", "Skip"} {
+		selectValue(t, m, v)
+	}
+	if m.confirm == nil || !strings.Contains(m.report, "Create dnotes\n") {
+		t.Fatal(m.problem, m.report)
+	}
+	if _, err := os.Stat("dnotes"); !os.IsNotExist(err) {
+		t.Fatal("wrote before confirmation")
+	}
+	press(m, "y")
+	if _, err := os.Stat("dnotes/go.mod"); err != nil {
+		t.Fatal(err)
+	}
+	m = start(scaffold)
+	selectValue(t, m, "dnotes")
+	selectValue(t, m, "dnotes")
+	if m.field() != "Parent directory" || !strings.Contains(m.problem, "already exists") {
+		t.Fatal("nested destination", m.problem)
+	}
+}
+
+func TestDestinationChangedDuringWizard(t *testing.T) {
+	dir := t.TempDir()
+	m := start(scaffold)
+	for _, s := range []string{"dnotes", dir, "go", "base"} {
+		selectValue(t, m, s)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "dnotes"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	press(m, "enter")
+	if m.field() != "Parent directory" || m.problem == "" || m.confirm != nil {
+		t.Fatalf("destination conflict reported at %s", m.field())
 	}
 }

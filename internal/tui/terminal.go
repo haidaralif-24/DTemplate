@@ -27,10 +27,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.sizeControl()
 	case tea.PasteMsg:
-		if m.field() != "" && m.options() == nil {
-			m.handle("", msg.Content)
-		}
+		m.paste(msg.Content)
 	case previewReady:
 		if int(msg) == m.previewID {
 			m.waiting = false
@@ -38,13 +37,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		key := msg.String()
 		if key == "ctrl+d" {
-			key = "ctrl+c"
+			return m, tea.Quit
 		}
 		if key == "y" && m.confirm != nil && m.waiting {
 			return m, nil
 		}
 		reviewing := m.confirm != nil
-		if m.handle(key, msg.Text) {
+		if m.keypress(msg) {
 			return m, tea.Quit
 		}
 		if !reviewing && m.confirm != nil {
