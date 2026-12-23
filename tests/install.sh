@@ -10,7 +10,7 @@ cat > "$work/mock/curl" <<'MOCK'
 #!/bin/sh
 set -eu
 while [ "$1" != -o ]; do shift; done
-test "$3" = "https://github.com/haidaralif-24/DTemplate/releases/download/v1.0.0/${3##*/}"
+test "$3" = "https://github.com/haidaralif-24/DTemplate/releases/download/v1.0.1/${3##*/}"
 cp "$FIXTURE/${3##*/}" "$2"
 MOCK
 chmod +x "$work/mock/curl"
@@ -19,7 +19,7 @@ GOPROXY=off sh "$root/install.sh" --source --bin-dir 'source bin'
 "source bin/dtemplate" version --json --non-interactive | grep -q '"success": true'
 export PATH="$work/mock:$PATH" HOME="$work/home"
 for target in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
-    tar -czf "release/dtemplate-1.0.0-$target.tar.gz" -C 'source bin' dtemplate
+    tar -czf "release/dtemplate-1.0.1-$target.tar.gz" -C 'source bin' dtemplate
 done
 (cd release && if command -v sha256sum >/dev/null; then sha256sum *.tar.gz; else shasum -a 256 *.tar.gz; fi) > release/SHA256SUMS
 sh -s < "$root/install.sh"

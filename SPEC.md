@@ -63,7 +63,7 @@ Interactive creation holds the reviewed file map in memory and checks the destin
 
 ### Installation
 
-The POSIX shell installer targets the pinned v1.0.0 release on Darwin and Linux for ARM64 and AMD64. Verify the exact archive against the checksum file from the same GitHub release before extracting the executable. This checks integrity and relies on the release publisher for authenticity. Source mode builds the local checkout with Go. Stage in the selected bin directory and create the final name with a hard link so competing installers cannot overwrite it. The target filesystem must support hard links.
+The POSIX shell installer targets the pinned v1.0.1 release on Darwin and Linux for ARM64 and AMD64. Verify the exact archive against the checksum file from the same GitHub release before extracting the executable. This checks integrity and relies on the release publisher for authenticity. Source mode builds the local checkout with Go. Stage in the selected bin directory and create the final name with a hard link so competing installers cannot overwrite it. The target filesystem must support hard links.
 
 ## Acceptance criteria
 

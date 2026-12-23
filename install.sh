@@ -13,7 +13,7 @@ download() {
 }
 
 release() {
-    version=1.0.0
+    version=1.0.1
     base="https://github.com/haidaralif-24/DTemplate/releases/download/v$version"
     case $(uname -s) in
         Darwin) os=darwin ;;

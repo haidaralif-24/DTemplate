@@ -6,19 +6,26 @@ Start a small project from local templates, turn a reviewed Seed v1 packet into 
 
 ## Status
 
-Download [DTemplate v1.0.0](https://github.com/haidaralif-24/DTemplate/releases/tag/v1.0.0) for macOS or Linux on ARM64 or AMD64. Verify the archive against SHA256SUMS before extracting it. Seed v1 now requires five documents, including PLAN.md and CHANGELOG.md. Audit checks structure only. Review code, manifests and agent instructions before trusting a project.
+Download [DTemplate v1.0.1](https://github.com/haidaralif-24/DTemplate/releases/tag/v1.0.1) for macOS or Linux on ARM64 or AMD64. Verify the archive against SHA256SUMS before extracting it. Seed v1 now requires five documents, including PLAN.md and CHANGELOG.md. Audit checks structure only. Review code, manifests and agent instructions before trusting a project.
 
 ## Quick start
 
 ### Install with curl
 
-Run this in a shell on macOS or Linux. The [installer](install.sh) selects the v1.0.0 archive for your CPU, checks it against the release's SHA256SUMS and installs the executable in `$HOME/.local/bin`. This route requires curl, tar and either sha256sum or shasum. Go is optional.
+Run this in a shell on macOS or Linux. The [installer](install.sh) selects the v1.0.1 archive for your CPU, checks it against the release's SHA256SUMS and installs the executable in `$HOME/.local/bin`. This route requires curl, tar and either sha256sum or shasum. Go is optional.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/haidaralif-24/DTemplate/main/install.sh | sh
 ```
 
 To choose another directory, replace `| sh` with `| sh -s -- --bin-dir "$HOME/bin"`. The installer refuses to overwrite an existing `dtemplate`. It never edits shell startup files or requests sudo.
+
+If you already have v1.0.0, you can try the new release alongside it without replacing your binary.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/haidaralif-24/DTemplate/main/install.sh | sh -s -- --bin-dir "$HOME/.local/dtemplate-1.0.1/bin"
+"$HOME/.local/dtemplate-1.0.1/bin/dtemplate" tui
+```
 
 ### Build from source
 
